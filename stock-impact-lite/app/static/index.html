@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>stock-impact-lite — Quant + 3-Call Analyst</title>
+  <style>
+    :root {
+      --bg: #0b1220; --panel: #111b2e; --border: #1e2d4a;
+      --text: #e6eefc; --muted: #8ea3c5;
+      --up: #22c55e; --down: #ef4444; --flat: #eab308; --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 24px; border-bottom: 1px solid var(--border); background: #0d1628; }
+    h1 { font-size: 18px; margin: 0; letter-spacing: 0.2px; }
+    .badge { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: #16243f; color: var(--accent); border: 1px solid var(--border); margin-left: 8px; }
+    .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    select, input, button { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+    button { background: var(--accent); color: #051320; font-weight: 600; cursor: pointer; border: none; }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    main { max-width: 1280px; margin: 20px auto; padding: 0 20px 40px; display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .col-12 { grid-column: span 12; } .col-8 { grid-column: span 8; } .col-6 { grid-column: span 6; } .col-4 { grid-column: span 4; }
+    @media (max-width: 900px) { .col-8, .col-6, .col-4 { grid-column: span 12; } }
+    .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 8px; }
+    .hero { font-size: 28px; font-weight: 700; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+    .dir-up { color: var(--up); } .dir-down { color: var(--down); } .dir-flat { color: var(--flat); }
+    .bar-row { display: grid; grid-template-columns: 50px 1fr 52px; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; }
+    .bar-track { height: 10px; background: #1a2742; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 500; }
+    ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.5; font-size: 13px; }
+    svg { width: 100%; display: block; }
+    .chat-row { display: flex; gap: 8px; margin-top: 10px; }
+    .chat-row input { flex: 1; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .status { font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>stock-impact-lite <span class="badge">Zero-Zep · CPU-First · 0–3 LLM Calls</span></h1>
+      <div class="status" id="healthStatus">Checking backend…</div>
+    </div>
+    <div class="controls">
+      <input id="symbolInput" value="RELIANCE" style="width:120px" placeholder="Symbol" />
+      <select id="horizonInput">
+        <option value="1">1 day</option>
+        <option value="5" selected>5 days</option>
+        <option value="20">20 days</option>
+      </select>
+      <button id="runBtn" onclick="runPredict()">Run Forecast</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="card col-4">
+      <div class="label">Forecast Verdict</div>
+      <div class="hero" id="verdict">—</div>
+      <div class="muted" id="metaLine" style="margin-top:6px"></div>
+      <div style="margin-top:14px" id="probBars"></div>
+      <div class="muted" id="bandLine" style="margin-top:12px"></div>
+    </div>
+
+    <div class="card col-8">
+      <div class="label">Recent Price Action (Last 60 Sessions)</div>
+      <svg id="priceChart" viewBox="0 0 640 180"></svg>
+      <div class="muted" id="valLine" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card col-6">
+      <div class="label">Bull vs Bear Analyst Brief</div>
+      <p id="summaryText" style="margin:0 0 10px; font-size:14px; line-height:1.5"></p>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px">
+        <div>
+          <strong style="color:var(--up); font-size:13px">Bull Case</strong>
+          <ul id="bullList"></ul>
+        </div>
+        <div>
+          <strong style="color:var(--down); font-size:13px">Bear Case / Risks</strong>
+          <ul id="bearList"></ul>
+        </div>
+      </div>
+      <div class="muted" id="briefMeta" style="margin-top:10px"></div>
+    </div>
+
+    <div class="card col-6">
+      <div class="label">Top Quantitative Drivers</div>
+      <table id="driversTable"><thead><tr><th>Feature</th><th>Value</th><th>Effect</th><th>Contrib</th></tr></thead><tbody></tbody></table>
+    </div>
+
+    <div class="card col-6">
+      <div class="label">Historical Analogs (Event-Study)</div>
+      <div class="muted" id="analogSummary" style="margin-bottom:8px"></div>
+      <table id="analogsTable"><thead><tr><th>Date</th><th>Similarity</th><th>Close</th><th>Realized</th></tr></thead><tbody></tbody></table>
+    </div>
+
+    <div class="card col-6">
+      <div class="label">Zero-Zep Local Knowledge Graph</div>
+      <svg id="graphSvg" viewBox="0 0 560 280" style="background:#0d1628; border-radius:8px; border:1px solid var(--border)"></svg>
+      <div class="muted" id="graphMeta" style="margin-top:6px"></div>
+    </div>
+
+    <div class="card col-12">
+      <div class="label">Grounded Q&amp;A (Ask about risks, bull drivers, analogs, or return band)</div>
+      <div id="chatOut" class="muted">Run a forecast, then ask a question below.</div>
+      <div class="chat-row">
+        <input id="chatInput" placeholder="e.g., What are the biggest risks or what did historical analogs do?" onkeydown="if(event.key==='Enter') askChat()" />
+        <button onclick="askChat()">Ask</button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const colorMap = { Company: "#38bdf8", Sector: "#a855f7", Exchange: "#64748b", NewsEvent: "#f59e0b", Topic: "#22d3ee", QuantDriver: "#22c55e" };
+
+    async function loadHealth() {
+      const r = await fetch('/health');
+      const h = await r.json();
+      document.getElementById('healthStatus').textContent =
+        `Status: ${h.status} | Mode: ${h.data_mode} | Zep required: ${h.zep_required} | LLM key: ${h.llm_configured ? 'configured' : 'offline ($0)'}`;
+    }
+
+    function drawPriceChart(pts) {
+      const svg = document.getElementById('priceChart');
+      svg.innerHTML = '';
+      if (!pts || pts.length < 2) return;
+      const w = 640, h = 180, pad = 20;
+      const vals = pts.map(p => p.close);
+      const min = Math.min(...vals), max = Math.max(...vals), span = (max - min) || 1;
+      const d = pts.map((p, i) => {
+        const x = pad + (i / (pts.length - 1)) * (w - pad * 2);
+        const y = h - pad - ((p.close - min) / span) * (h - pad * 2);
+        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      svg.innerHTML = `
+        <path d="${d}" fill="none" stroke="#38bdf8" stroke-width="2.2" />
+        <text x="${pad}" y="14" fill="#8ea3c5" font-size="11">High ${max.toFixed(1)}</text>
+        <text x="${pad}" y="${h - 4}" fill="#8ea3c5" font-size="11">Low ${min.toFixed(1)}</text>
+        <text x="${w - 110}" y="${h - 4}" fill="#8ea3c5" font-size="11">${pts[pts.length-1].date}</text>
+      `;
+    }
+
+    function drawGraph(graph) {
+      const svg = document.getElementById('graphSvg');
+      svg.innerHTML = '';
+      const nodes = (graph.nodes || []).slice(0, 18);
+      if (!nodes.length) return;
+      const cx = 280, cy = 140, rx = 205, ry = 102;
+      const pos = {};
+      pos[nodes[0].uuid] = { x: cx, y: cy };
+      const rest = nodes.slice(1);
+      rest.forEach((n, i) => {
+        const ang = (i / Math.max(rest.length, 1)) * Math.PI * 2;
+        pos[n.uuid] = { x: cx + Math.cos(ang) * rx, y: cy + Math.sin(ang) * ry };
+      });
+      const edgesHtml = (graph.edges || []).filter(e => pos[e.source_node_uuid] && pos[e.target_node_uuid]).map(e => {
+        const a = pos[e.source_node_uuid], b = pos[e.target_node_uuid];
+        const col = e.name === 'BULLISH_NEWS' ? '#22c55e' : e.name === 'BEARISH_NEWS' ? '#ef4444' : '#334155';
+        return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-opacity="0.7" stroke-width="1.3" />`;
+      }).join('');
+      const nodesHtml = nodes.map((n, idx) => {
+        const p = pos[n.uuid];
+        const lbl = (n.labels && n.labels[0]) || 'Entity';
+        const col = colorMap[lbl] || '#94a3b8';
+        const short = n.name.length > 16 ? n.name.slice(0, 15) + '…' : n.name;
+        const r = idx === 0 ? 15 : 8;
+        return `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${col}" /><text x="${p.x}" y="${p.y + r + 11}" text-anchor="middle" fill="#cbd5e1" font-size="9">${short.replace(/[<>&]/g,'')}</text>`;
+      }).join('');
+      svg.innerHTML = edgesHtml + nodesHtml;
+      document.getElementById('graphMeta').textContent = `${graph.node_count} nodes, ${graph.edge_count} edges | engine: ${graph.stats?.engine || 'local'}`;
+    }
+
+    async function runPredict() {
+      const btn = document.getElementById('runBtn');
+      btn.disabled = true; btn.textContent = 'Running…';
+      try {
+        const symbol = document.getElementById('symbolInput').value.trim().toUpperCase() || 'RELIANCE';
+        const horizon_days = parseInt(document.getElementById('horizonInput').value, 10);
+        const r = await fetch('/predict', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ symbol, horizon_days })
+        });
+        const d = await r.json();
+        const fc = d.forecast, band = fc.return_band_pct, probs = fc.probabilities;
+        document.getElementById('verdict').innerHTML =
+          `<span class="dir-${fc.direction}">${fc.direction.toUpperCase()}</span><span class="muted" style="font-size:15px">conf ${(fc.confidence*100).toFixed(0)}%</span>`;
+        document.getElementById('metaLine').textContent =
+          `${d.symbol} · ${d.name || ''} · Close ${d.latest_close} (${d.as_of_date}) · ${d.data_source} · ${d.cached ? 'CACHE HIT' : 'FRESH'}`;
+        document.getElementById('probBars').innerHTML = [
+          ['Up', probs.up, 'var(--up)'], ['Flat', probs.flat, 'var(--flat)'], ['Down', probs.down, 'var(--down)']
+        ].map(([k, v, c]) => `<div class="bar-row"><span>${k}</span><div class="bar-track"><div class="bar-fill" style="width:${(v*100).toFixed(1)}%;background:${c}"></div></div><span>${(v*100).toFixed(1)}%</span></div>`).join('');
+        document.getElementById('bandLine').textContent =
+          `80% Return Band (${d.horizon_days}d): p10 ${band.p10 >= 0 ? '+' : ''}${band.p10}%  |  p50 ${band.p50 >= 0 ? '+' : ''}${band.p50}%  |  p90 ${band.p90 >= 0 ? '+' : ''}${band.p90}%`;
+
+        drawPriceChart(d.recent_prices);
+        const v = fc.validation || {};
+        document.getElementById('valLine').textContent =
+          `Walk-Forward CV (${v.backend}): dir_acc ${(v.directional_accuracy*100).toFixed(1)}% · Brier ${v.brier_score} · MAE ${v.mae_pct}% · 80% coverage ${(v.band_coverage_80pct*100).toFixed(1)}% (${v.samples} rows, ${v.folds} folds)`;
+
+        const br = d.analyst_brief;
+        document.getElementById('summaryText').textContent = br.summary;
+        document.getElementById('bullList').innerHTML = (br.bull_case || []).map(x => `<li>${x}</li>`).join('');
+        document.getElementById('bearList').innerHTML = (br.bear_case || []).map(x => `<li>${x}</li>`).join('');
+        document.getElementById('briefMeta').textContent = `Mode: ${br.mode} | LLM calls: ${br.llm_calls}`;
+
+        document.querySelector('#driversTable tbody').innerHTML = (fc.top_drivers || []).map(x =>
+          `<tr><td>${x.feature}</td><td>${x.value}</td><td class="dir-${x.effect==='bullish'?'up':'down'}">${x.effect}</td><td>${x.contribution >= 0 ? '+' : ''}${x.contribution}</td></tr>`
+        ).join('');
+
+        const an = d.historical_analogs;
+        document.getElementById('analogSummary').textContent =
+          `${an.matches.length} non-overlapping matches · Up rate ${(an.up_rate*100).toFixed(0)}% · Median ${an.median_return_pct >= 0 ? '+' : ''}${an.median_return_pct}% · Range [${an.worst_return_pct}%, ${an.best_return_pct}%]`;
+        document.querySelector('#analogsTable tbody').innerHTML = (an.matches || []).map(m =>
+          `<tr><td>${m.date}</td><td>${m.similarity}</td><td>${m.close}</td><td class="${m.realized_return_pct>=0?'dir-up':'dir-down'}">${m.realized_return_pct >= 0 ? '+' : ''}${m.realized_return_pct}%</td></tr>`
+        ).join('');
+
+        drawGraph(d.graph);
+      } finally {
+        btn.disabled = false; btn.textContent = 'Run Forecast';
+      }
+    }
+
+    async function askChat() {
+      const symbol = document.getElementById('symbolInput').value.trim().toUpperCase() || 'RELIANCE';
+      const horizon_days = parseInt(document.getElementById('horizonInput').value, 10);
+      const question = document.getElementById('chatInput').value.trim();
+      if (!question) return;
+      document.getElementById('chatOut').textContent = 'Thinking…';
+      const r = await fetch('/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbol, horizon_days, question })
+      });
+      const res = await r.json();
+      document.getElementById('chatOut').textContent = res.answer + ` (llm_calls: ${res.llm_calls})`;
+    }
+
+    loadHealth();
+    runPredict();
+  </script>
+</body>
+</html>
+

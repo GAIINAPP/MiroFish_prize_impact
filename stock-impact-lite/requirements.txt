@@ -1,0 +1,19 @@
+# Lightweight CPU-only dependencies (zero GPU, zero Zep Cloud, zero OASIS)
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+pydantic>=2.0.0
+python-dotenv>=1.0.0
+
+numpy>=1.26.0
+pandas>=2.2.0
+scikit-learn>=1.5.0
+lightgbm>=4.3.0
+joblib>=1.4.0
+networkx>=3.2.0
+
+psycopg[binary]>=3.1.0
+openai>=1.0.0
+
+# Optional SHAP explainability (falls back to weighted_z if omitted)
+# shap>=0.45.0
+

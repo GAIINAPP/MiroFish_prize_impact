@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>stock-impact-pro — Zero-MiroFish, Zero-Zep</title>
+  <style>
+    :root { --bg:#08101c; --panel:#101a2b; --border:#1e2f4d; --text:#e8f0ff; --muted:#8fa6c9; --up:#22c55e; --down:#ef4444; --flat:#f59e0b; --accent:#38bdf8; --bench:#a78bfa; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+    header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; padding:16px 24px; border-bottom:1px solid var(--border); background:#0c1526; }
+    h1 { margin:0; font-size:18px; }
+    .pill { font-size:11px; padding:3px 9px; border-radius:999px; background:#142540; color:var(--accent); border:1px solid var(--border); margin-left:8px; }
+    .controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    select,input,button { background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:8px 12px; font-size:14px; }
+    button { background:var(--accent); color:#04121e; font-weight:600; border:none; cursor:pointer; }
+    button:disabled { opacity:.6; cursor:wait; }
+    main { max-width:1300px; margin:20px auto; padding:0 20px 40px; display:grid; gap:16px; grid-template-columns:repeat(12,1fr); }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; }
+    .c12 { grid-column:span 12; } .c8 { grid-column:span 8; } .c6 { grid-column:span 6; } .c4 { grid-column:span 4; }
+    @media(max-width:920px){ .c8,.c6,.c4 { grid-column:span 12; } }
+    .lbl { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.7px; margin-bottom:8px; }
+    .verdict { font-size:28px; font-weight:700; display:flex; gap:10px; align-items:baseline; }
+    .dir-up{color:var(--up)} .dir-down{color:var(--down)} .dir-flat{color:var(--flat)}
+    .bar-row { display:grid; grid-template-columns:48px 1fr 52px; gap:8px; align-items:center; margin:6px 0; font-size:13px; }
+    .track { height:10px; background:#192844; border-radius:999px; overflow:hidden; }
+    .fill { height:100%; border-radius:999px; }
+    .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:10px; }
+    .kpi { background:#0c1628; border:1px solid var(--border); border-radius:8px; padding:8px 10px; }
+    .kpi b { display:block; font-size:15px; margin-top:2px; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th,td { padding:7px 6px; border-bottom:1px solid var(--border); text-align:left; }
+    th { color:var(--muted); font-weight:500; }
+    ul { margin:6px 0 0; padding-left:18px; font-size:13px; line-height:1.5; }
+    .muted { color:var(--muted); font-size:12px; }
+    .chat-row { display:flex; gap:8px; margin-top:10px; }
+    .chat-row input { flex:1; }
+    svg { width:100%; display:block; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>stock-impact-pro <span class="pill">Zero-MiroFish · Zero-Zep · Conformal Calibrated</span></h1>
+      <div class="muted" id="statusLine">Checking status…</div>
+    </div>
+    <div class="controls">
+      <select id="symbolSel">
+        <option>RELIANCE</option><option>TCS</option><option>INFY</option>
+        <option>HDFCBANK</option><option>ICICIBANK</option><option>TATAMOTORS</option>
+      </select>
+      <select id="horizonSel">
+        <option value="1">1 day</option>
+        <option value="5" selected>5 days</option>
+        <option value="20">20 days</option>
+      </select>
+      <button id="runBtn" onclick="runForecast()">Run Forecast</button>
+    </div>
+  </header>
+  <main>
+    <div class="card c4">
+      <div class="lbl">Calibrated Forecast</div>
+      <div class="verdict" id="verdict">—</div>
+      <div class="muted" id="metaLine" style="margin-top:4px"></div>
+      <div id="probBars" style="margin-top:12px"></div>
+      <div class="muted" id="bandLine" style="margin-top:12px"></div>
+    </div>
+    <div class="card c8">
+      <div class="lbl">Relative Performance vs Benchmark (Indexed = 100)</div>
+      <svg id="relChart" viewBox="0 0 680 180"></svg>
+      <div class="kpis" id="cvKpis"></div>
+    </div>
+    <div class="card c6">
+      <div class="lbl">Bull vs Bear Analyst Synthesis</div>
+      <p id="summaryText" style="margin:0 0 10px; font-size:14px; line-height:1.5"></p>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px">
+        <div><strong style="color:var(--up); font-size:13px">Bull Case</strong><ul id="bullList"></ul></div>
+        <div><strong style="color:var(--down); font-size:13px">Bear Case / Risks</strong><ul id="bearList"></ul></div>
+      </div>
+      <div class="muted" id="briefMeta" style="margin-top:10px"></div>
+    </div>
+    <div class="card c6">
+      <div class="lbl">Top Quantitative Drivers (SHAP / Weighted-Z)</div>
+      <table id="driversTbl"><thead><tr><th>Feature</th><th>Value</th><th>Effect</th><th>Contrib</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="card c6">
+      <div class="lbl">Historical Analogs (Event-Study)</div>
+      <div class="muted" id="analogMeta" style="margin-bottom:8px"></div>
+      <table id="analogsTbl"><thead><tr><th>Date</th><th>Similarity</th><th>Close</th><th>Realized</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="card c6">
+      <div class="lbl">Zero-Zep Knowledge Graph (SQLite / NetworkX)</div>
+      <svg id="graphSvg" viewBox="0 0 560 270" style="background:#0c1526; border-radius:8px; border:1px solid var(--border)"></svg>
+      <div class="muted" id="graphMeta" style="margin-top:6px"></div>
+    </div>
+    <div class="card c12">
+      <div class="lbl">Grounded Q&amp;A</div>
+      <div id="chatOut" class="muted">Ask about risks, bull drivers, analogs, conformal band, or backtest accuracy.</div>
+      <div class="chat-row">
+        <input id="chatIn" placeholder="e.g., How reliable is the 80% conformal band?" onkeydown="if(event.key==='Enter') sendChat()" />
+        <button onclick="sendChat()">Ask</button>
+      </div>
+    </div>
+  </main>
+  <script>
+    const COLORS = { Company:"#38bdf8", Sector:"#a855f7", Peer:"#818cf8", NewsEvent:"#f59e0b", Topic:"#22d3ee", QuantDriver:"#22c55e" };
+    async function init() {
+      const h = await (await fetch('/health')).json();
+      document.getElementById('statusLine').textContent =
+        `OK | Data: ${h.data_mode} | MiroFish: ${h.mirofish_required} | Zep: ${h.zep_required} | LLM: ${h.llm_configured ? 'live' : 'offline ($0)'} | Store: ${h.store_stats.entities} nodes, ${h.store_stats.cached_predictions} cached`;
+      runForecast();
+    }
+    function drawRel(series) {
+      const svg = document.getElementById('relChart'); svg.innerHTML = '';
+      if (!series || series.length < 2) return;
+      const w=680, h=180, pad=22;
+      const all = series.flatMap(p => [p.stock_idx, p.bench_idx]);
+      const mn = Math.min(...all), mx = Math.max(...all), sp = (mx - mn) || 1;
+      const path = key => series.map((p, i) => `${i?'L':'M'}${(pad+i/(series.length-1)*(w-pad*2)).toFixed(1)},${(h-pad-(p[key]-mn)/sp*(h-pad*2)).toFixed(1)}`).join(' ');
+      svg.innerHTML = `<path d="${path('bench_idx')}" fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-dasharray="4 3"/>
+        <path d="${path('stock_idx')}" fill="none" stroke="#38bdf8" stroke-width="2.4"/>
+        <text x="${pad}" y="14" fill="#38bdf8" font-size="11">■ Stock</text>
+        <text x="${pad+65}" y="14" fill="#a78bfa" font-size="11">-- Benchmark</text>
+        <text x="${w-95}" y="14" fill="#8fa6c9" font-size="11">${mx.toFixed(1)} / ${mn.toFixed(1)}</text>`;
+    }
+    function drawGraph(g) {
+      const svg = document.getElementById('graphSvg'); svg.innerHTML = '';
+      const nodes = (g.nodes || []).slice(0, 18); if (!nodes.length) return;
+      const cx=280, cy=135, rx=200, ry=98, pos={}; pos[nodes[0].uuid] = {x:cx, y:cy};
+      nodes.slice(1).forEach((n,i)=>{ const a = i/Math.max(nodes.length-1,1)*Math.PI*2; pos[n.uuid]={x:cx+Math.cos(a)*rx, y:cy+Math.sin(a)*ry}; });
+      const eHtml = (g.edges||[]).filter(e=>pos[e.source_node_uuid]&&pos[e.target_node_uuid]).map(e=>{
+        const a=pos[e.source_node_uuid], b=pos[e.target_node_uuid];
+        const col = e.name==='BULLISH_NEWS'?'#22c55e':e.name==='BEARISH_NEWS'?'#ef4444':e.name==='SECTOR_PEER'?'#818cf8':'#334155';
+        return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-opacity=".75" stroke-width="1.3"/>`;
+      }).join('');
+      const nHtml = nodes.map((n,i)=>{
+        const p=pos[n.uuid], l=(n.labels&&n.labels[0])||'Entity', col=COLORS[l]||'#94a3b8';
+        const r = i===0?14:8, lbl=n.name.length>15?n.name.slice(0,14)+'…':n.name;
+        return `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${col}"/><text x="${p.x}" y="${p.y+r+11}" text-anchor="middle" fill="#cbd5e1" font-size="9">${lbl.replace(/[<>&]/g,'')}</text>`;
+      }).join('');
+      svg.innerHTML = eHtml + nHtml;
+      document.getElementById('graphMeta').textContent = `${g.node_count} nodes · ${g.edge_count} edges · engine: ${g.stats?.engine}`;
+    }
+    async function runForecast() {
+      const btn = document.getElementById('runBtn'); btn.disabled = true; btn.textContent = 'Running…';
+      try {
+        const symbol = document.getElementById('symbolSel').value;
+        const horizon_days = parseInt(document.getElementById('horizonSel').value, 10);
+        const d = await (await fetch('/predict', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({symbol, horizon_days}) })).json();
+        const fc = d.forecast, v = fc.validation, b = fc.return_band_pct, p = fc.probabilities;
+        document.getElementById('verdict').innerHTML = `<span class="dir-${fc.direction}">${fc.direction.toUpperCase()}</span><span class="muted" style="font-size:15px">conf ${(fc.confidence*100).toFixed(0)}%</span>`;
+        document.getElementById('metaLine').textContent = `${d.symbol} · Close ${d.latest_close} (${d.as_of_date}) · Pooled ${d.universe_size} stocks · ${d.cached?'CACHE HIT':'FRESH'}`;
+        document.getElementById('probBars').innerHTML = [['Up',p.up,'var(--up)'],['Flat',p.flat,'var(--flat)'],['Down',p.down,'var(--down)']]
+          .map(([k,val,c])=>`<div class="bar-row"><span>${k}</span><div class="track"><div class="fill" style="width:${(val*100).toFixed(1)}%;background:${c}"></div></div><span>${(val*100).toFixed(1)}%</span></div>`).join('');
+        document.getElementById('bandLine').textContent = `Conformal 80% Band: p10 ${b.p10>=0?'+':''}${b.p10}% | p50 ${b.p50>=0?'+':''}${b.p50}% | p90 ${b.p90>=0?'+':''}${b.p90}% (±${fc.conformal_pad_pct}%)`;
+        drawRel(d.relative_series);
+        document.getElementById('cvKpis').innerHTML = [
+          ['Walk-Fwd DirAcc', `${(v.directional_accuracy*100).toFixed(1)}%`],
+          ['Brier (Raw→Cal)', `${v.brier_raw.toFixed(2)} → ${v.brier_calibrated.toFixed(2)}`],
+          ['Median MAE', `${v.mae_pct.toFixed(2)}%`],
+          ['Cov80 (Raw→Conf)', `${(v.raw_band_coverage_80pct*100).toFixed(0)}% → ${(v.conformal_band_coverage_80pct*100).toFixed(0)}%`],
+        ].map(([k,val])=>`<div class="kpi"><span class="muted">${k}</span><b>${val}</b></div>`).join('');
+        const br = d.analyst_brief;
+        document.getElementById('summaryText').textContent = br.summary;
+        document.getElementById('bullList').innerHTML = (br.bull_case||[]).map(x=>`<li>${x}</li>`).join('');
+        document.getElementById('bearList').innerHTML = (br.bear_case||[]).map(x=>`<li>${x}</li>`).join('');
+        document.getElementById('briefMeta').textContent = `Mode: ${br.mode} | LLM calls: ${br.llm_calls} | Backend: ${fc.backend}`;
+        document.querySelector('#driversTbl tbody').innerHTML = (fc.top_drivers||[]).map(x=>`<tr><td>${x.feature}</td><td>${x.value}</td><td class="dir-${x.effect==='bullish'?'up':'down'}">${x.effect}</td><td>${x.contribution>=0?'+':''}${x.contribution}</td></tr>`).join('');
+        const an = d.historical_analogs;
+        document.getElementById('analogMeta').textContent = `${an.matches.length} non-overlapping matches · Up ${(an.up_rate*100).toFixed(0)}% · Median ${an.median_return_pct>=0?'+':''}${an.median_return_pct}%`;
+        document.querySelector('#analogsTbl tbody').innerHTML = (an.matches||[]).map(m=>`<tr><td>${m.date}</td><td>${m.similarity}</td><td>${m.close}</td><td class="${m.realized_return_pct>=0?'dir-up':'dir-down'}">${m.realized_return_pct>=0?'+':''}${m.realized_return_pct}%</td></tr>`).join('');
+        drawGraph(d.graph);
+      } finally { btn.disabled = false; btn.textContent = 'Run Forecast'; }
+    }
+    async function sendChat() {
+      const symbol = document.getElementById('symbolSel').value;
+      const horizon_days = parseInt(document.getElementById('horizonSel').value, 10);
+      const question = document.getElementById('chatIn').value.trim(); if (!question) return;
+      document.getElementById('chatOut').textContent = 'Thinking…';
+      const r = await (await fetch('/chat', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({symbol, horizon_days, question}) })).json();
+      document.getElementById('chatOut').textContent = `${r.answer} (llm_calls: ${r.llm_calls})`;
+    }
+    init();
+  </script>
+</body>
+</html>
+

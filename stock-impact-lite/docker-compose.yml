@@ -1,0 +1,13 @@
+services:
+  stock-impact-lite:
+    build: .
+    container_name: stock-impact-lite
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "8095:8095"
+    volumes:
+      - ./artifacts:/app/artifacts
+    restart: unless-stopped
+

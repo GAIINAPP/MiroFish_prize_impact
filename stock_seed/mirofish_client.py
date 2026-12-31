@@ -35,7 +35,12 @@ class MiroFishClient:
         self.base_url = (base_url or settings.mirofish_base_url).rstrip("/")
 
     def _client(self, timeout: float) -> httpx.Client:
-        return httpx.Client(base_url=self.base_url, timeout=timeout)
+        # Send exact "en" so backend/app/utils/locale.py does not default to "zh".
+        return httpx.Client(
+            base_url=self.base_url,
+            timeout=timeout,
+            headers={"Accept-Language": "en"},
+        )
 
     @staticmethod
     def _data(resp: httpx.Response) -> dict:
@@ -71,7 +76,10 @@ class MiroFishClient:
             data = self._data(c.post("/api/graph/build", json={"project_id": project_id}))
         task_id = data.get("task_id")
         if task_id:
-            self._poll_task(task_id, settings.graph_build_timeout_s)
+            task_data = self._poll_task(task_id, settings.graph_build_timeout_s)
+            result = task_data.get("result") or {}
+            if isinstance(result, dict) and result.get("graph_id"):
+                data = {**data, "graph_id": result["graph_id"]}
         return data
 
     def _poll_task(self, task_id: str, timeout_s: int) -> dict:
@@ -107,33 +115,50 @@ class MiroFishClient:
             if not simulation_id:
                 raise MiroFishError("no simulation_id returned")
 
-            # TODO: prepare/start likely take config params the LLM generates;
-            # confirm the exact bodies. Statuses polled below are best-effort.
-            c.post("/api/simulation/prepare", json={"simulation_id": simulation_id})
-        self._poll(
-            "/api/simulation/prepare/status",
-            {"simulation_id": simulation_id},
-            settings.simulation_timeout_s,
-            method="post",
-        )
+            prepare_data = self._data(
+                c.post("/api/simulation/prepare", json={"simulation_id": simulation_id})
+            )
+        prepare_body = {"simulation_id": simulation_id}
+        if prepare_data.get("task_id"):
+            prepare_body["task_id"] = prepare_data["task_id"]
+        if str(prepare_data.get("status", "")).lower() != "ready":
+            self._poll(
+                "/api/simulation/prepare/status",
+                prepare_body,
+                settings.simulation_timeout_s,
+                method="post",
+                done_statuses={"completed", "ready", "success", "done", "finished"},
+            )
         with self._client(60) as c:
-            c.post("/api/simulation/start", json={"simulation_id": simulation_id})
+            self._data(c.post("/api/simulation/start", json={"simulation_id": simulation_id}))
         self._poll(
             f"/api/simulation/{simulation_id}/run-status",
             None,
             settings.simulation_timeout_s,
             method="get",
+            status_field="runner_status",
+            done_statuses={"completed", "stopped", "success", "done", "finished"},
         )
         return simulation_id
 
-    def _poll(self, path: str, body: dict | None, timeout_s: int, *, method: str) -> dict:
+    def _poll(
+        self,
+        path: str,
+        body: dict | None,
+        timeout_s: int,
+        *,
+        method: str,
+        status_field: str = "status",
+        done_statuses: set[str] | None = None,
+    ) -> dict:
+        terminal_ok = done_statuses or {"completed", "success", "done", "finished"}
         deadline = time.monotonic() + timeout_s
         with self._client(30) as c:
             while time.monotonic() < deadline:
                 resp = c.post(path, json=body) if method == "post" else c.get(path)
                 data = self._data(resp)
-                status = str(data.get("status", "")).lower()
-                if status in {"completed", "success", "done", "finished"}:
+                status = str(data.get(status_field, "")).lower()
+                if status in terminal_ok:
                     return data
                 if status in {"failed", "error"}:
                     raise MiroFishError(data.get("error") or f"{path} failed")
