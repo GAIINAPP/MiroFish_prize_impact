@@ -20,6 +20,21 @@ services:
       - ./backend/app/utils/llm_client.py:/app/backend/app/utils/llm_client.py
       - ./patches/mirofish/simulation_runner.py:/app/backend/app/services/simulation_runner.py
 
+  # Lightweight, CPU-only, zero-Zep hybrid price-impact engine
+  # (LightGBM/HGB + conformal bands + historical analogs + local graph + 0–3 LLM calls).
+  impact-pro:
+    build:
+      context: ./stock-impact-pro
+    container_name: impact-pro
+    env_file:
+      - .env
+    ports:
+      - "8096:8096"
+    volumes:
+      - ./stock-impact-pro/artifacts:/app/artifacts
+      - ./stock-impact-pro/data:/app/data
+    restart: unless-stopped
+
   # Our price-impact orchestrator: reads stock price history + related news,
   # builds MiroFish seed files, drives the pipeline, returns a prediction.
   stock_seed:
@@ -29,10 +44,12 @@ services:
     env_file:
       - .env
     environment:
-      # Reach the MiroFish backend over the compose network.
+      # Reach the MiroFish backend + zero-Zep hybrid engine over the compose network.
       - MIROFISH_BASE_URL=http://mirofish:5001
+      - IMPACT_ENGINE_URL=http://impact-pro:8096
     ports:
       - "8090:8090"
     depends_on:
       - mirofish
+      - impact-pro
     restart: unless-stopped

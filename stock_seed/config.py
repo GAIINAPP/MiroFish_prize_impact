@@ -13,6 +13,8 @@ class Settings(BaseSettings):
 
     # Base URL of the running MiroFish Flask backend (../backend, run.py).
     mirofish_base_url: str = "http://localhost:5001"
+    # Base URL of the lightweight zero-Zep hybrid engine (../stock-impact-pro).
+    impact_engine_url: str = "http://localhost:8096"
 
     # Read-only Postgres holding the stock price history + news. (Shared DB —
     # keep server-side only; never expose the host in any client response.)

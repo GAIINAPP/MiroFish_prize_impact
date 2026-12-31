@@ -115,6 +115,8 @@ class ValidationMetrics:
     symbols_trained: int
     folds: int
     directional_accuracy: float
+    hit_rate_directional: float
+    signal_sharpe: float
     brier_raw: float
     brier_calibrated: float
     log_loss_calibrated: float
@@ -131,6 +133,8 @@ class ValidationMetrics:
             "symbols_trained": self.symbols_trained,
             "folds": self.folds,
             "directional_accuracy": round(self.directional_accuracy, 4),
+            "hit_rate_directional": round(self.hit_rate_directional, 4),
+            "signal_sharpe": round(self.signal_sharpe, 3),
             "brier_raw": round(self.brier_raw, 4),
             "brier_calibrated": round(self.brier_calibrated, 4),
             "log_loss_calibrated": round(self.log_loss_calibrated, 4),
@@ -252,7 +256,19 @@ class CalibratedEnsembleModel:
             brier_raw = _multiclass_brier(yc, P)
             brier_cal = _multiclass_brier(yc, P_cal)
             ll_cal = float(log_loss(yc, P_cal, labels=[0, 1, 2]))
-            dir_acc = float(accuracy_score(yc, np.argmax(P_cal, axis=1)))
+            pred_cls = np.argmax(P_cal, axis=1)
+            dir_acc = float(accuracy_score(yc, pred_cls))
+            # Hit-rate & annualized Sharpe proxy on non-flat directional calls (+1 long, -1 short)
+            pos = np.where(pred_cls == 2, 1.0, np.where(pred_cls == 0, -1.0, 0.0))
+            active = pos != 0.0
+            if np.any(active):
+                hit_rate = float(np.mean((pos[active] * yr[active]) > 0.0))
+                strat = pos[active] * yr[active]
+                std_s = float(np.std(strat))
+                periods_per_yr = 252.0 / max(1, self.horizon_days)
+                sig_sharpe = float((np.mean(strat) / std_s) * np.sqrt(periods_per_yr)) if std_s > 1e-9 else 0.0
+            else:
+                hit_rate, sig_sharpe = 0.0, 0.0
             mae = float(mean_absolute_error(yr, Q50))
             raw_cov = float(np.mean((yr >= Q10) & (yr <= Q90)))
 
@@ -267,7 +283,7 @@ class CalibratedEnsembleModel:
             self.conformal_pad_pct_ = max(0.0, _conformal_margin(yr, Q10, Q90, alpha=0.20))
             folds_used = len(oof_probs)
         else:
-            brier_raw = brier_cal = ll_cal = dir_acc = mae = raw_cov = conf_cov = 0.0
+            brier_raw = brier_cal = ll_cal = dir_acc = hit_rate = sig_sharpe = mae = raw_cov = conf_cov = 0.0
             self.temperature_, self.conformal_pad_pct_, folds_used = 1.0, 0.0, 0
 
         # Final fit on full pooled universe
@@ -286,6 +302,8 @@ class CalibratedEnsembleModel:
             symbols_trained=len(frames),
             folds=folds_used,
             directional_accuracy=dir_acc,
+            hit_rate_directional=hit_rate,
+            signal_sharpe=sig_sharpe,
             brier_raw=brier_raw,
             brier_calibrated=brier_cal,
             log_loss_calibrated=ll_cal,

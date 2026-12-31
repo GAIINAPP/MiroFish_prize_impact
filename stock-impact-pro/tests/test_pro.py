@@ -21,7 +21,8 @@ class TestStockImpactPro(unittest.TestCase):
         _, prices, news = bundle["RELIANCE"]
         df = build_feature_frame(prices, news, benchmark_prices=bench, symbol="RELIANCE")
         self.assertEqual(len(df), 180)
-        self.assertEqual(len(FEATURE_COLUMNS), 31)
+        self.assertEqual(len(FEATURE_COLUMNS), 32)
+        self.assertIn("news_vol_spike_30d", df.columns)
         for col in FEATURE_COLUMNS:
             self.assertFalse(df[col].isna().any(), f"NaN in {col}")
 

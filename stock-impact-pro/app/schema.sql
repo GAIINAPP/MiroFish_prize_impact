@@ -34,3 +34,19 @@ CREATE TABLE IF NOT EXISTS impact_prediction_cache (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Optional pgvector semantic analog table (uncomment after enabling extension):
+--   CREATE EXTENSION IF NOT EXISTS vector;
+--
+-- CREATE TABLE IF NOT EXISTS impact_news_embeddings (
+--     news_id      TEXT PRIMARY KEY,
+--     symbol       TEXT NOT NULL,
+--     published_at TIMESTAMPTZ NOT NULL,
+--     headline     TEXT NOT NULL,
+--     sentiment    TEXT,
+--     impact       DOUBLE PRECISION,
+--     embedding    vector(768)
+-- );
+--
+-- CREATE INDEX IF NOT EXISTS idx_impact_news_emb_symbol
+--     ON impact_news_embeddings (symbol, published_at DESC);
+

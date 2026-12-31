@@ -1,4 +1,4 @@
-"""31 causal features: OHLCV + market-relative strength/beta + time-decayed news signals."""
+"""32 causal features: OHLCV + market-relative strength/beta + time-decayed news & spike signals."""
 from __future__ import annotations
 
 from typing import List, Optional, Tuple
@@ -21,7 +21,8 @@ FEATURE_COLUMNS: List[str] = [
     "rel_ret_1d", "rel_ret_5d", "rel_ret_20d", "beta_20d", "excess_vol_ratio",
     # Causal news / sentiment signals
     "news_sent_1d", "news_sent_3d_decay", "news_sent_7d_decay",
-    "news_count_1d", "news_count_7d", "news_impact_sum_3d", "news_impact_max_7d", "news_pos_ratio_7d",
+    "news_count_1d", "news_count_7d", "news_vol_spike_30d",
+    "news_impact_sum_3d", "news_impact_max_7d", "news_pos_ratio_7d",
 ]
 
 SENTIMENT_MAP = {
@@ -188,6 +189,8 @@ def build_feature_frame(
     df["news_sent_7d_decay"] = dn["daily_sent_weighted"].ewm(span=7, adjust=False).mean().values
     df["news_count_1d"] = dn["daily_count"].values
     df["news_count_7d"] = dn["daily_count"].rolling(7, min_periods=1).sum().values
+    base_30d = dn["daily_count"].rolling(30, min_periods=5).mean().replace(0.0, np.nan)
+    df["news_vol_spike_30d"] = ((df["news_count_7d"] / 7.0) / base_30d).clip(0.0, 10.0).fillna(1.0).values
     df["news_impact_sum_3d"] = dn["daily_impact_sum"].rolling(3, min_periods=1).sum().values
     df["news_impact_max_7d"] = dn["daily_impact_max"].rolling(7, min_periods=1).max().values
     pos7 = dn["daily_pos_count"].rolling(7, min_periods=1).sum()
